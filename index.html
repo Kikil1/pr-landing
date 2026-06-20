@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Limina — VPN, который понимает контекст</title>
+  <meta name="description" content="Limina автоматически переключает пресеты правил Mihomo при смене Wi-Fi сети. Настроил один раз — забыл навсегда.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0a0e1a;
+      --bg-secondary: #141b2d;
+      --bg-card: #111827;
+      --bg-card-hover: #1a2235;
+      --accent: #0ae8b7;
+      --accent-dim: rgba(10, 232, 183, 0.12);
+      --accent-glow: rgba(10, 232, 183, 0.25);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --border: rgba(148, 163, 184, 0.1);
+      --border-hover: rgba(10, 232, 183, 0.3);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-primary);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--bg-secondary);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--accent);
+    }
+
+    /* Animations */
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(40px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-12px); }
+    }
+
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 20px var(--accent-glow); }
+      50% { box-shadow: 0 0 40px var(--accent-glow), 0 0 60px rgba(10, 232, 183, 0.1); }
+    }
+
+    @keyframes gradient-shift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .animate-on-scroll {
+      opacity: 0;
+      transform: translateY(40px);
+      transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .animate-on-scroll.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .stagger-1 { transition-delay: 0.1s; }
+    .stagger-2 { transition-delay: 0.2s; }
+    .stagger-3 { transition-delay: 0.3s; }
+    .stagger-4 { transition-delay: 0.4s; }
+    .stagger-5 { transition-delay: 0.5s; }
+    .stagger-6 { transition-delay: 0.6s; }
+
+    /* Header */
+    .header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 1000;
+      backdrop-filter: blur(20px);
+      background: rgba(10, 14, 26, 0.8);
+      border-bottom: 1px solid var(--border);
+      transition: background 0.3s ease;
+    }
+
+    .header-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 72px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-primary);
+    }
+
+    .logo svg {
+      width: 36px;
+      height: 36px;
+    }
+
+    .logo-text {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .nav {
+      display: flex;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .nav a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: color 0.3s ease;
+      position: relative;
+    }
+
+    .nav a:hover {
+      color: var(--accent);
+    }
+
+    .nav a::after {
+      content: '';
+      position: absolute;
+      bottom: -4px;
+      left: 0;
+      width: 0;
+      height: 2px;
+      background: var(--accent);
+      transition: width 0.3s ease;
+      border-radius: 1px;
+    }
+
+    .nav a:hover::after {
+      width: 100%;
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      background: none;
+      border: none;
+      color: var(--text-primary);
+      cursor: pointer;
+      padding: 8px;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 120px 24px 80px;
+    }
+
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+    }
+
+    .hero-bg-gradient {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(10, 232, 183, 0.08), transparent),
+        radial-gradient(ellipse 60% 50% at 80% 50%, rgba(56, 189, 248, 0.05), transparent),
+        radial-gradient(ellipse 50% 40% at 20% 80%, rgba(10, 232, 183, 0.04), transparent);
+    }
+
+    .hero-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(10, 232, 183, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(10, 232, 183, 0.03) 1px, transparent 1px);
+      background-size: 60px 60px;
+      mask-image: radial-gradient(ellipse 70% 60% at 50% 50%, black, transparent);
+      -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 50%, black, transparent);
+    }
+
+    .hero-orbs {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.4;
+      animation: float 8s ease-in-out infinite;
+    }
+
+    .orb-1 {
+      width: 400px;
+      height: 400px;
+      background: rgba(10, 232, 183, 0.12);
+      top: 10%;
+      left: 15%;
+      animation-delay: 0s;
+    }
+
+    .orb-2 {
+      width: 300px;
+      height: 300px;
+      background: rgba(56, 189, 248, 0.1);
+      top: 40%;
+      right: 10%;
+      animation-delay: -3s;
+    }
+
+    .orb-3 {
+      width: 250px;
+      height: 250px;
+      background: rgba(10, 232, 183, 0.08);
+      bottom: 15%;
+      left: 40%;
+      animation-delay: -5s;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 1;
+      max-width: 900px;
+      text-align: center;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: var(--accent-dim);
+      border: 1px solid rgba(10, 232, 183, 0.2);
+      border-radius: 100px;
+      color: var(--accent);
+      font-size: 0.875rem;
+      font-weight: 500;
+      margin-bottom: 32px;
+      animation: fadeInUp 0.8s ease both;
+    }
+
+    .hero-badge svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .hero-title {
+      font-size: clamp(2.5rem, 6vw, 4.5rem);
+      line-height: 1.1;
+      margin-bottom: 24px;
+      background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 50%, #0ae8b7 100%);
+      background-size: 200% 200%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: fadeInUp 0.8s ease 0.1s both, gradient-shift 8s ease infinite;
+    }
+
+    .hero-subtitle {
+      font-size: clamp(1rem, 2vw, 1.25rem);
+      color: var(--text-secondary);
+      max-width: 640px;
+      margin: 0 auto 40px;
+      line-height: 1.7;
+      animation: fadeInUp 0.8s ease 0.2s both;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 32px;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all 0.3s ease;
+      cursor: pointer;
+      border: none;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--bg-primary);
+      box-shadow: 0 4px 24px rgba(10, 232, 183, 0.25);
+      animation: fadeInUp 0.8s ease 0.3s both, pulse-glow 3s ease-in-out infinite;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(10, 232, 183, 0.4);
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .hero-buttons {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .hero-visual {
+      margin-top: 64px;
+      animation: fadeInUp 0.8s ease 0.4s both;
+    }
+
+    .hero-visual-inner {
+      position: relative;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 32px;
+      max-width: 500px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+
+    .hero-visual-icon {
+      width: 48px;
+      height: 48px;
+      background: var(--accent-dim);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .hero-visual-icon svg {
+      width: 24px;
+      height: 24px;
+      color: var(--accent);
+    }
+
+    .hero-visual-text {
+      text-align: left;
+    }
+
+    .hero-visual-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .hero-visual-value {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+
+    .hero-visual-status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.875rem;
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse-glow 2s ease-in-out infinite;
+    }
+
+    /* Sections */
+    .section {
+      padding: 100px 24px;
+      position: relative;
+    }
+
+    .section-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .section-header {
+      text-align: center;
+      max-width: 700px;
+      margin: 0 auto 64px;
+    }
+
+    .section-label {
+      display: inline-block;
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      font-size: clamp(2rem, 4vw, 3rem);
+      line-height: 1.2;
+      margin-bottom: 16px;
+    }
+
+    .section-subtitle {
+      color: var(--text-secondary);
+      font-size: 1.125rem;
+      line-height: 1.7;
+    }
+
+    /* About */
+    .about-text {
+      font-size: clamp(1.125rem, 2vw, 1.375rem);
+      line-height: 1.8;
+      color: var(--text-secondary);
+      max-width: 900px;
+      margin: 0 auto;
+      text-align: center;
+    }
+
+    .about-text strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* Problem */
+    .problem-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-bottom: 48px;
+    }
+
+    .problem-stat {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 24px;
+      text-align: center;
+      transition: all 0.3s ease;
+    }
+
+    .problem-stat:hover {
+      border-color: var(--border-hover);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.2);
+    }
+
+    .problem-stat-number {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 2.5rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 8px;
+      line-height: 1;
+    }
+
+    .problem-stat-text {
+      color: var(--text-secondary);
+      font-size: 0.9375rem;
+      line-height: 1.5;
+    }
+
+    .problem-description {
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, rgba(10, 232, 183, 0.03) 100%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 40px;
+      text-align: center;
+      max-width: 900px;
+      margin: 0 auto;
+      font-size: 1.125rem;
+      color: var(--text-secondary);
+      line-height: 1.8;
+    }
+
+    .problem-description strong {
+      color: var(--text-primary);
+    }
+
+    /* Solution */
+    .solution-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    .solution-text {
+      font-size: 1.125rem;
+      color: var(--text-secondary);
+      line-height: 1.8;
+      margin-bottom: 32px;
+    }
+
+    .solution-text strong {
+      color: var(--text-primary);
+    }
+
+    .solution-values {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .solution-value {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 20px 24px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      transition: all 0.3s ease;
+    }
+
+    .solution-value:hover {
+      border-color: var(--border-hover);
+      background: var(--bg-card-hover);
+    }
+
+    .solution-value-icon {
+      width: 40px;
+      height: 40px;
+      background: var(--accent-dim);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .solution-value-icon svg {
+      width: 20px;
+      height: 20px;
+      color: var(--accent);
+    }
+
+    .solution-value-text {
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .solution-visual {
+      position: relative;
+    }
+
+    .solution-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .solution-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+    }
+
+    .solution-card-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .solution-card-icon {
+      width: 44px;
+      height: 44px;
+      background: var(--accent-dim);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .solution-card-icon svg {
+      width: 22px;
+      height: 22px;
+      color: var(--accent);
+    }
+
+    .solution-card-title {
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+
+    .solution-card-subtitle {
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .network-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .network-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 20px;
+      background: var(--bg-card);
+      border-radius: 12px;
+      border: 1px solid transparent;
+      transition: all 0.3s ease;
+    }
+
+    .network-item:hover {
+      border-color: var(--border-hover);
+    }
+
+    .network-item.active {
+      border-color: var(--accent);
+      background: rgba(10, 232, 183, 0.05);
+    }
+
+    .network-signal {
+      width: 32px;
+      height: 32px;
+      background: var(--accent-dim);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .network-signal svg {
+      width: 16px;
+      height: 16px;
+      color: var(--accent);
+    }
+
+    .network-info {
+      flex: 1;
+    }
+
+    .network-name {
+      font-weight: 600;
+      font-size: 0.9375rem;
+      margin-bottom: 2px;
+    }
+
+    .network-preset {
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+    }
+
+    .network-status {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 100px;
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
+    /* Audience */
+    .audience-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .audience-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 40px 32px;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .audience-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.3s ease;
+    }
+
+    .audience-card:hover::before {
+      transform: scaleX(1);
+    }
+
+    .audience-card:hover {
+      border-color: var(--border-hover);
+      transform: translateY(-6px);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+    }
+
+    .audience-icon {
+      width: 56px;
+      height: 56px;
+      background: var(--accent-dim);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+    }
+
+    .audience-icon svg {
+      width: 28px;
+      height: 28px;
+      color: var(--accent);
+    }
+
+    .audience-title {
+      font-size: 1.25rem;
+      margin-bottom: 12px;
+    }
+
+    .audience-text {
+      color: var(--text-secondary);
+      font-size: 0.9375rem;
+      line-height: 1.7;
+    }
+
+    /* Features */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .feature-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      transition: all 0.3s ease;
+    }
+
+    .feature-card:hover {
+      border-color: var(--border-hover);
+      background: var(--bg-card-hover);
+      transform: translateY(-4px);
+    }
+
+    .feature-icon {
+      width: 48px;
+      height: 48px;
+      background: var(--accent-dim);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .feature-icon svg {
+      width: 24px;
+      height: 24px;
+      color: var(--accent);
+    }
+
+    .feature-title {
+      font-size: 1.125rem;
+      margin-bottom: 8px;
+    }
+
+    .feature-text {
+      color: var(--text-secondary);
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* Survey CTA */
+    .survey-section {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .survey-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 60% at 50% 50%, rgba(10, 232, 183, 0.06), transparent);
+    }
+
+    .survey-card {
+      position: relative;
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, rgba(10, 232, 183, 0.04) 100%);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 64px 48px;
+      text-align: center;
+      max-width: 800px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+
+    .survey-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    }
+
+    .survey-title {
+      font-size: clamp(1.75rem, 3vw, 2.5rem);
+      margin-bottom: 16px;
+    }
+
+    .survey-text {
+      color: var(--text-secondary);
+      font-size: 1.125rem;
+      line-height: 1.7;
+      max-width: 560px;
+      margin: 0 auto 32px;
+    }
+
+    /* Footer */
+    .footer {
+      padding: 80px 24px 40px;
+      border-top: 1px solid var(--border);
+    }
+
+    .footer-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      text-align: center;
+    }
+
+    .footer-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .footer-logo svg {
+      width: 40px;
+      height: 40px;
+    }
+
+    .footer-logo-text {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.75rem;
+      font-weight: 700;
+    }
+
+    .footer-tagline {
+      color: var(--text-secondary);
+      font-size: 1.125rem;
+      max-width: 500px;
+      margin: 0 auto 32px;
+      line-height: 1.7;
+    }
+
+    .footer-actions {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 48px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 32px;
+      justify-content: center;
+      margin-bottom: 32px;
+    }
+
+    .footer-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.9375rem;
+      transition: color 0.3s ease;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .footer-links a:hover {
+      color: var(--accent);
+    }
+
+    .footer-links a svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .footer-copy {
+      color: var(--text-muted);
+      font-size: 0.875rem;
+    }
+
+    /* Decorative line */
+    .deco-line {
+      width: 60px;
+      height: 3px;
+      background: var(--accent);
+      border-radius: 2px;
+      margin: 0 auto 24px;
+    }
+
+    /* Mobile Nav */
+    .mobile-nav {
+      display: none;
+      position: fixed;
+      top: 72px;
+      left: 0;
+      right: 0;
+      background: rgba(10, 14, 26, 0.98);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 24px;
+      z-index: 999;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .mobile-nav.open {
+      display: flex;
+    }
+
+    .mobile-nav a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 1rem;
+      font-weight: 500;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mobile-nav a:last-child {
+      border-bottom: none;
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .solution-grid {
+        grid-template-columns: 1fr;
+      }
+      .features-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 768px) {
+      .nav {
+        display: none;
+      }
+      .mobile-menu-btn {
+        display: block;
+      }
+      .problem-stats {
+        grid-template-columns: 1fr;
+      }
+      .audience-grid {
+        grid-template-columns: 1fr;
+      }
+      .features-grid {
+        grid-template-columns: 1fr;
+      }
+      .hero-buttons {
+        flex-direction: column;
+        align-items: center;
+      }
+      .btn {
+        width: 100%;
+        justify-content: center;
+        max-width: 280px;
+      }
+      .survey-card {
+        padding: 40px 24px;
+      }
+      .footer-links {
+        flex-direction: column;
+        gap: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-inner">
+      <a href="#" class="logo">
+        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:#0ae8b7"/>
+              <stop offset="100%" style="stop-color:#38bdf8"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="36" height="36" rx="10" stroke="url(#logoGrad)" stroke-width="2.5" fill="none"/>
+          <circle cx="20" cy="20" r="6" stroke="url(#logoGrad)" stroke-width="2" fill="none"/>
+          <circle cx="20" cy="20" r="2.5" fill="url(#logoGrad)"/>
+          <path d="M20 8 L20 12" stroke="url(#logoGrad)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M20 28 L20 32" stroke="url(#logoGrad)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M8 20 L12 20" stroke="url(#logoGrad)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M28 20 L32 20" stroke="url(#logoGrad)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M11.5 11.5 L14.5 14.5" stroke="url(#logoGrad)" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+          <path d="M25.5 25.5 L28.5 28.5" stroke="url(#logoGrad)" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+          <path d="M28.5 11.5 L25.5 14.5" stroke="url(#logoGrad)" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+          <path d="M14.5 25.5 L11.5 28.5" stroke="url(#logoGrad)" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+        </svg>
+        <span class="logo-text">Limina</span>
+      </a>
+      <nav class="nav">
+        <a href="#about">О проекте</a>
+        <a href="#problem">Проблема</a>
+        <a href="#solution">Решение</a>
+        <a href="#features">Возможности</a>
+        <a href="#survey">Анкета</a>
+      </nav>
+      <button class="mobile-menu-btn" aria-label="Меню" onclick="toggleMobileNav()">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile Nav -->
+  <nav class="mobile-nav" id="mobileNav">
+    <a href="#about" onclick="toggleMobileNav()">О проекте</a>
+    <a href="#problem" onclick="toggleMobileNav()">Проблема</a>
+    <a href="#solution" onclick="toggleMobileNav()">Решение</a>
+    <a href="#features" onclick="toggleMobileNav()">Возможности</a>
+    <a href="#survey" onclick="toggleMobileNav()">Анкета</a>
+  </nav>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-bg">
+      <div class="hero-bg-gradient"></div>
+      <div class="hero-grid"></div>
+      <div class="hero-orbs">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+      </div>
+    </div>
+    <div class="hero-content">
+      <div class="hero-badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <polyline points="9 12 11 14 15 10"/>
+        </svg>
+        Автоматизация безопасности для Android
+      </div>
+      <h1 class="hero-title">VPN, который понимает контекст</h1>
+      <p class="hero-subtitle">Limina автоматически переключает пресеты правил Mihomo при смене сети. Настроил один раз — забыл навсегда.</p>
+      <div class="hero-buttons">
+        <a href="#about" class="btn btn-primary">
+          Узнать больше
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </a>
+      </div>
+      <div class="hero-visual">
+        <div class="hero-visual-inner">
+          <div class="hero-visual-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+              <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+              <line x1="12" y1="20" x2="12.01" y2="20"/>
+            </svg>
+          </div>
+          <div class="hero-visual-text">
+            <div class="hero-visual-label">Текущая сеть</div>
+            <div class="hero-visual-value">Home_WiFi_5G</div>
+          </div>
+          <div class="hero-visual-status">
+            <span class="status-dot"></span>
+            Авто
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- About -->
+  <section class="section" id="about">
+    <div class="section-inner">
+      <div class="section-header animate-on-scroll">
+        <div class="section-label">О проекте</div>
+        <h2 class="section-title">Умный посредник между вами и сетью</h2>
+      </div>
+      <p class="about-text animate-on-scroll stagger-1">
+        <strong>Limina</strong> — это Android-приложение, которое автоматически подбирает пресет правил Mihomo под текущую сеть. Дома — открываешь NAS и принтеры. В кофейне — включается защита. На мобильных данных — свой сценарий. И всё это <strong>без единого ручного переключения</strong>.
+      </p>
+    </div>
+  </section>
+
+  <!-- Problem -->
+  <section class="section" id="problem" style="background: rgba(0,0,0,0.15);">
+    <div class="section-inner">
+      <div class="section-header animate-on-scroll">
+        <div class="section-label">Проблема</div>
+        <h2 class="section-title">Бинарная логика ломает привычки</h2>
+        <p class="section-subtitle">Включён/выключен — так работает VPN сегодня. Но жизнь сложнее.</p>
+      </div>
+      <div class="problem-stats">
+        <div class="problem-stat animate-on-scroll stagger-1">
+          <div class="problem-stat-number">5–10</div>
+          <div class="problem-stat-text">ручных переключений VPN в день при переходе между сетями</div>
+        </div>
+        <div class="problem-stat animate-on-scroll stagger-2">
+          <div class="problem-stat-number">100%</div>
+          <div class="problem-stat-text">потери доступа к локальным сервисам при постоянно включённом VPN</div>
+        </div>
+        <div class="problem-stat animate-on-scroll stagger-3">
+          <div class="problem-stat-number">0%</div>
+          <div class="problem-stat-text">контекстной осведомлённости у стандартных VPN-клиентов</div>
+        </div>
+      </div>
+      <div class="problem-description animate-on-scroll stagger-4">
+        Каждый переход между домашней, публичной и мобильной сетью — это ручное действие. Бинарная логика <strong>«включён/выключен»</strong> не учитывает контекст. Результат: либо теряешь доступ к локальным устройствам, либо рискуешь безопасностью.
+      </div>
+    </div>
+  </section>
+
+  <!-- Solution -->
+  <section class="section" id="solution">
+    <div class="section-inner">
+      <div class="section-header animate-on-scroll">
+        <div class="section-label">Решение</div>
+        <h2 class="section-title">Каждой сети — свои правила</h2>
+      </div>
+      <div class="solution-grid">
+        <div class="animate-on-scroll stagger-1">
+          <p class="solution-text">
+            Привяжи пресет правил к <strong>SSID сети</strong> — и телефон сам переключит правила при входе в другую сеть. Домашняя сеть — свой пресет (доступ к NAS, принтерам). Публичная сеть — другой пресет (вся защита активна). Мобильные данные — третий сценарий.
+          </p>
+          <div class="solution-values">
+            <div class="solution-value">
+              <div class="solution-value-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                  <path d="M2 17l10 5 10-5"/>
+                  <path d="M2 12l10 5 10-5"/>
+                </svg>
+              </div>
+              <div class="solution-value-text">Настроил один раз — работает всегда</div>
+            </div>
+            <div class="solution-value">
+              <div class="solution-value-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                  <polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+              </div>
+              <div class="solution-value-text">0 ручных переключений в день</div>
+            </div>
+            <div class="solution-value">
+              <div class="solution-value-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                </svg>
+              </div>
+              <div class="solution-value-text">Полная прозрачность: push-уведомления о каждом переключении</div>
+            </div>
+          </div>
+        </div>
+        <div class="solution-visual animate-on-scroll stagger-2">
+          <div class="solution-card">
+            <div class="solution-card-header">
+              <div class="solution-card-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                  <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                  <line x1="12" y1="20" x2="12.01" y2="20"/>
+                </svg>
+              </div>
+              <div>
+                <div class="solution-card-title">Сети и пресеты</div>
+                <div class="solution-card-subtitle">Автоматическое переключение</div>
+              </div>
+            </div>
+            <div class="network-list">
+              <div class="network-item active">
+                <div class="network-signal">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                    <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                    <line x1="12" y1="20" x2="12.01" y2="20"/>
+                  </svg>
+                </div>
+                <div class="network-info">
+                  <div class="network-name">Home_WiFi_5G</div>
+                  <div class="network-preset">Доступ к NAS, локальным принтерам</div>
+                </div>
+                <div class="network-status">Активен</div>
+              </div>
+              <div class="network-item">
+                <div class="network-signal">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                    <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                    <line x1="12" y1="20" x2="12.01" y2="20"/>
+                  </svg>
+                </div>
+                <div class="network-info">
+                  <div class="network-name">Starbucks_Free</div>
+                  <div class="network-preset">Максимальная защита, все туннели</div>
+                </div>
+                <div class="network-status">Ожидание</div>
+              </div>
+              <div class="network-item">
+                <div class="network-signal">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 1h22v22H1z" opacity="0"/>
+                    <path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/>
+                    <line x1="12" y1="18" x2="12.01" y2="18"/>
+                  </svg>
+                </div>
+                <div class="network-info">
+                  <div class="network-name">Мобильные данные</div>
+                  <div class="network-preset">Сбалансированный режим</div>
+                </div>
+                <div class="network-status">Ожидание</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Audience -->
+  <section class="section" id="audience" style="background: rgba(0,0,0,0.15);">
+    <div class="section-inner">
+      <div class="section-header animate-on-scroll">
+        <div class="section-label">Для кого</div>
+        <h2 class="section-title">Три сценария — одно решение</h2>
+      </div>
+      <div class="audience-grid">
+        <div class="audience-card animate-on-scroll stagger-1">
+          <div class="audience-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+              <line x1="8" y1="21" x2="16" y2="21"/>
+              <line x1="12" y1="17" x2="12" y2="21"/>
+              <path d="M6 8h.01"/>
+              <path d="M10 8h.01"/>
+              <path d="M14 8h.01"/>
+              <path d="M18 8h.01"/>
+            </svg>
+          </div>
+          <h3 class="audience-title">Владельцы NAS и умного дома</h3>
+          <p class="audience-text">Технически подкованные пользователи с домашней инфраструктурой. При включённом VPN теряют доступ к своим устройствам.</p>
+        </div>
+        <div class="audience-card animate-on-scroll stagger-2">
+          <div class="audience-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8h1a4 4 0 0 1 0 8h-1"/>
+              <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
+              <line x1="6" y1="1" x2="6" y2="4"/>
+              <line x1="10" y1="1" x2="10" y2="4"/>
+              <line x1="14" y1="1" x2="14" y2="4"/>
+            </svg>
+          </div>
+          <h3 class="audience-title">Фрилансеры в публичных сетях</h3>
+          <p class="audience-text">Работают из кофеен и коворкингов. Часто забывают включить VPN — риск перехвата трафика.</p>
+        </div>
+        <div class="audience-card animate-on-scroll stagger-3">
+          <div class="audience-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              <circle cx="12" cy="16" r="1"/>
+            </svg>
+          </div>
+          <h3 class="audience-title">Приватные пользователи</h3>
+          <p class="audience-text">Ценят конфиденциальность и хотят, чтобы защита работала автоматически, без ручных действий.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="section" id="features">
+    <div class="section-inner">
+      <div class="section-header animate-on-scroll">
+        <div class="section-label">Возможности</div>
+        <h2 class="section-title">Всё под контролем</h2>
+        <p class="section-subtitle">Инструменты, которые делают автоматизацию прозрачной и удобной</p>
+      </div>
+      <div class="features-grid">
+        <div class="feature-card animate-on-scroll stagger-1">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <circle cx="12" cy="12" r="3"/>
+              <line x1="12" y1="2" x2="12" y2="5"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+              <line x1="2" y1="12" x2="5" y2="12"/>
+              <line x1="19" y1="12" x2="22" y2="12"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">Автоматическое переключение</h3>
+          <p class="feature-text">Смена пресета при подключении к новой сети. Работает в фоне, не требует внимания.</p>
+        </div>
+        <div class="feature-card animate-on-scroll stagger-2">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">Визуальный редактор правил</h3>
+          <p class="feature-text">Создавай и редактируй пресеты в удобном интерфейсе без ручного редактирования конфигов.</p>
+        </div>
+        <div class="feature-card animate-on-scroll stagger-3">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="8" y1="6" x2="21" y2="6"/>
+              <line x1="8" y1="12" x2="21" y2="12"/>
+              <line x1="8" y1="18" x2="21" y2="18"/>
+              <line x1="3" y1="6" x2="3.01" y2="6"/>
+              <line x1="3" y1="12" x2="3.01" y2="12"/>
+              <line x1="3" y1="18" x2="3.01" y2="18"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">Drag & Drop</h3>
+          <p class="feature-text">Меняй приоритет правил перетаскиванием. Интуитивно и быстро.</p>
+        </div>
+        <div class="feature-card animate-on-scroll stagger-4">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">Уведомления</h3>
+          <p class="feature-text">Push-уведомления о каждом переключении пресета. Всегда знаешь, что происходит.</p>
+        </div>
+        <div class="feature-card animate-on-scroll stagger-5">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="8" y1="6" x2="21" y2="6"/>
+              <line x1="8" y1="12" x2="21" y2="12"/>
+              <line x1="8" y1="18" x2="21" y2="18"/>
+              <polyline points="3 6 4 7 6 5"/>
+              <polyline points="3 12 4 13 6 11"/>
+              <polyline points="3 18 4 19 6 17"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">Журнал событий</h3>
+          <p class="feature-text">Полная история переключений и изменений. Удобно для диагностики и аудита.</p>
+        </div>
+        <div class="feature-card animate-on-scroll stagger-6">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="M9 12l2 2 4-4"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">Безопасность по умолчанию</h3>
+          <p class="feature-text">Защита в публичных сетях включается автоматически. Ни одного слепого пятна.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Survey -->
+  <section class="section survey-section" id="survey">
+    <div class="survey-bg"></div>
+    <div class="section-inner">
+      <div class="survey-card animate-on-scroll">
+        <div class="deco-line"></div>
+        <h2 class="survey-title">Помогите сделать Limina лучше</h2>
+        <p class="survey-text">Мы проверяем гипотезы и собираем обратную связь от первых пользователей. Пройдите короткий опрос — это поможет нам сделать продукт, который действительно решает проблему.</p>
+        <a href="#" class="btn btn-primary">
+          Пройти опрос
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-logo">
+        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="logoGradFooter" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:#0ae8b7"/>
+              <stop offset="100%" style="stop-color:#38bdf8"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="36" height="36" rx="10" stroke="url(#logoGradFooter)" stroke-width="2.5" fill="none"/>
+          <circle cx="20" cy="20" r="6" stroke="url(#logoGradFooter)" stroke-width="2" fill="none"/>
+          <circle cx="20" cy="20" r="2.5" fill="url(#logoGradFooter)"/>
+          <path d="M20 8 L20 12" stroke="url(#logoGradFooter)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M20 28 L20 32" stroke="url(#logoGradFooter)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M8 20 L12 20" stroke="url(#logoGradFooter)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M28 20 L32 20" stroke="url(#logoGradFooter)" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="footer-logo-text">Limina</span>
+      </div>
+      <p class="footer-tagline">VPN, который понимает контекст. Настроил один раз — забыл навсегда.</p>
+      <div class="footer-actions">
+        <a href="#" class="btn btn-primary">
+          Пройти опрос
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </a>
+      </div>
+      <div class="footer-links">
+        <a href="mailto:hello@limina.app">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+            <polyline points="22,6 12,13 2,6"/>
+          </svg>
+          hello@limina.app
+        </a>
+      </div>
+      <p class="footer-copy">Limina. Все права защищены.</p>
+    </div>
+  </footer>
+
+  <script>
+    // Intersection Observer for scroll animations
+    const observerOptions = {
+      root: null,
+      rootMargin: '0px 0px -60px 0px',
+      threshold: 0.1
+    };
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+        }
+      });
+    }, observerOptions);
+
+    document.querySelectorAll('.animate-on-scroll').forEach(el => {
+      observer.observe(el);
+    });
+
+    // Mobile nav toggle
+    function toggleMobileNav() {
+      const nav = document.getElementById('mobileNav');
+      nav.classList.toggle('open');
+    }
+
+    // Close mobile nav on resize to desktop
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 768) {
+        document.getElementById('mobileNav').classList.remove('open');
+      }
+    });
+
+    // Header background on scroll
+    const header = document.querySelector('.header');
+    let lastScroll = 0;
+    window.addEventListener('scroll', () => {
+      const currentScroll = window.pageYOffset;
+      if (currentScroll > 50) {
+        header.style.background = 'rgba(10, 14, 26, 0.95)';
+        header.style.boxShadow = '0 4px 30px rgba(0,0,0,0.3)';
+      } else {
+        header.style.background = 'rgba(10, 14, 26, 0.8)';
+        header.style.boxShadow = 'none';
+      }
+      lastScroll = currentScroll;
+    });
+  </script>
+</body>
+</html>
